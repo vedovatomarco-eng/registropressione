@@ -87,6 +87,24 @@
   .dest label{font-size:.8rem;font-weight:800}
   .dest input{padding:.55rem;font-size:1rem;font-weight:600}
 
+  .view{display:flex;flex-direction:column;gap:.9rem}
+  .btn-pat{display:flex;align-items:center;gap:.5rem;width:100%;text-align:left;border-radius:.8rem;
+           padding:.7rem .8rem;font-size:1rem;font-weight:800;background:#f8fafc;color:#0f172a;border:2px solid #cbd5e1}
+  .btn-pat:active{background:#e2e8f0}
+  .btn-pat.missing{background:#fffbeb;border:2px dashed #f59e0b;color:#78350f}
+  .btn-pat .pname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:#334155}
+  .btn-pat.missing .pname{color:#92400e}
+  .btn-pat .arrow{color:#94a3b8;font-size:1.2rem}
+  .ptitle{margin:0;font-size:1.25rem;font-weight:800}
+  .pform{display:flex;flex-direction:column;gap:.8rem}
+  .pform label{display:block;font-size:.88rem;font-weight:800;margin-bottom:.3rem}
+  .pform label small{font-weight:500;color:#64748b}
+  .pform input,.pform textarea{width:100%;min-width:0;padding:.65rem;font-size:1.05rem;font-weight:600;min-height:2.9rem;
+           border:2px solid #cbd5e1;border-radius:.7rem;background:#fff;color:#0f172a;outline:none;font-family:inherit}
+  .pform textarea{resize:vertical;min-height:4.5rem;font-weight:500}
+  .pform input:focus,.pform textarea:focus{border-color:#1e293b}
+  .req{color:#dc2626}
+  .btn-light{background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}
   footer{font-size:.75rem;font-weight:600;color:#64748b;text-align:center}
   #toast{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:50;max-width:92vw;background:#0f172a;
          color:#fff;font-size:.88rem;font-weight:700;padding:.65rem .9rem;border-radius:.7rem;text-align:center;
@@ -95,6 +113,13 @@
 </head>
 <body>
 <main>
+ <section id="view-main" class="view">
+
+  <button type="button" id="btn-pat" class="btn-pat missing">
+    <span>👤 Anagrafica</span>
+    <span id="pat-name" class="pname">— da compilare</span>
+    <span class="arrow">›</span>
+  </button>
 
   <div id="storage-warning" class="msg msg-warn hidden">
     Questo browser non salva i dati in modo permanente: le misure andranno perse alla chiusura.
@@ -183,6 +208,28 @@
   </div>
 
   <footer id="footer">0 misure salvate</footer>
+ </section>
+
+ <!-- ================= Schermata Anagrafica ================= -->
+ <section id="view-pat" class="view hidden">
+  <h1 class="ptitle">👤 Anagrafica del paziente</h1>
+  <p class="hint" style="text-align:left;margin:0;font-size:.85rem">I dati restano solo su questo telefono. Vengono scritti in testa ai messaggi WhatsApp/email e al file CSV.</p>
+  <form id="pat-form" class="pform" novalidate>
+    <div class="grid2">
+      <div><label for="p-cognome">Cognome <span class="req">*</span></label><input type="text" id="p-cognome" autocomplete="family-name" autocapitalize="words"></div>
+      <div><label for="p-nome">Nome <span class="req">*</span></label><input type="text" id="p-nome" autocomplete="given-name" autocapitalize="words"></div>
+    </div>
+    <div><label for="p-nascita">Data di nascita</label><input type="date" id="p-nascita"></div>
+    <div><label for="p-cf">Codice fiscale <small>(facoltativo)</small></label><input type="text" id="p-cf" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></div>
+    <div><label for="p-medico">Medico curante <small>(facoltativo)</small></label><input type="text" id="p-medico" placeholder="es. Dott. Bianchi" autocapitalize="words"></div>
+    <div><label for="p-note">Terapia / note per il medico <small>(facoltativo)</small></label><textarea id="p-note" rows="3" placeholder="es. farmaci e orari di assunzione"></textarea></div>
+    <div id="pat-error" class="msg msg-err hidden" role="alert"></div>
+    <div class="grid2">
+      <button type="button" id="btn-pat-cancel" class="btn btn-light">Annulla</button>
+      <button type="submit" class="btn btn-save" style="font-size:1rem;padding:.85rem .5rem">Salva</button>
+    </div>
+  </form>
+ </section>
 </main>
 
 <div id="toast" class="hidden" role="status"></div>
@@ -558,6 +605,66 @@
   if (window.ResizeObserver) new ResizeObserver(onResize).observe(document.body);
   window.addEventListener('resize', onResize);
 
+  /* ================= Anagrafica ================= */
+  var KEY_PAT = 'bp_monitor_patient_v1';
+  var pf = { cognome: $('p-cognome'), nome: $('p-nome'), nascita: $('p-nascita'),
+             cf: $('p-cf'), medico: $('p-medico'), note: $('p-note') };
+
+  function loadPat() {
+    try { var p = JSON.parse(getItem(KEY_PAT) || 'null'); return (p && typeof p === 'object') ? p : null; }
+    catch (e) { return null; }
+  }
+  function patName(p) { return p ? ((p.cognome || '') + ' ' + (p.nome || '')).trim() : ''; }
+
+  function renderPatBtn() {
+    var p = loadPat(), name = patName(p), btn = $('btn-pat');
+    btn.classList.toggle('missing', !name);
+    $('pat-name').textContent = name ? name + (p.nascita ? ' (' + fmtDate(p.nascita) + ')' : '') : '— da compilare';
+  }
+
+  function showView(which) {
+    $('view-main').classList.toggle('hidden', which !== 'main');
+    $('view-pat').classList.toggle('hidden', which !== 'pat');
+    window.scrollTo(0, 0);
+    if (which === 'main') { renderPatBtn(); lastW = 0; onResize(); }
+  }
+
+  $('btn-pat').addEventListener('click', function () {
+    var p = loadPat() || {};
+    Object.keys(pf).forEach(function (k) { pf[k].value = p[k] || ''; });
+    $('pat-error').classList.add('hidden');
+    showView('pat');
+  });
+  $('btn-pat-cancel').addEventListener('click', function () { showView('main'); });
+  Object.keys(pf).forEach(function (k) {
+    pf[k].addEventListener('input', function () { $('pat-error').classList.add('hidden'); });
+  });
+
+  $('pat-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var p = {};
+    Object.keys(pf).forEach(function (k) { p[k] = pf[k].value.trim(); });
+    p.cognome = p.cognome.replace(/\s+/g, ' ');
+    p.nome = p.nome.replace(/\s+/g, ' ');
+    p.cf = p.cf.toUpperCase().replace(/\s+/g, '');
+    function err(msg, el) { var b = $('pat-error'); b.textContent = msg; b.classList.remove('hidden'); if (el) el.focus(); }
+    if (!p.cognome) { err('Inserisci il cognome.', pf.cognome); return; }
+    if (!p.nome) { err('Inserisci il nome.', pf.nome); return; }
+    if (p.nascita && tsOf(p.nascita, '00:00') > Date.now()) { err('La data di nascita è nel futuro.', pf.nascita); return; }
+    if (p.cf && !/^[A-Z0-9]{16}$/.test(p.cf)) { err('Il codice fiscale deve avere 16 caratteri (lettere e numeri). Puoi anche lasciarlo vuoto.', pf.cf); return; }
+    if (setItem(KEY_PAT, JSON.stringify(p))) { showView('main'); toast('Anagrafica salvata'); }
+  });
+
+  // Righe di intestazione con i dati del paziente (per messaggi e CSV)
+  function patLines() {
+    var p = loadPat(), name = patName(p);
+    if (!name) return [];
+    var l = ['Paziente: ' + name + (p.nascita ? ', nato/a il ' + fmtDate(p.nascita) : '') + (p.cf ? ' – CF ' + p.cf : '')];
+    if (p.medico) l.push('Medico curante: ' + p.medico);
+    if (p.note) l.push('Terapia / note: ' + p.note.replace(/\s*\n\s*/g, '; '));
+    return l;
+  }
+
   /* ================= Invio e CSV ================= */
   function loadDest() { try { return JSON.parse(getItem(KEY_DEST) || '{}') || {}; } catch (e) { return {}; } }
 
@@ -576,6 +683,7 @@
     var withBpm = part.filter(hasBpm);
     var head = 'Misure della pressione arteriosa' +
       (list.length > part.length ? ' (ultime ' + part.length + ' di ' + list.length + ')' : '') + '\n' +
+      patLines().map(function (x) { return x + '\n'; }).join('') +
       'Dal ' + fmtDate(part[0].date) + ' al ' + fmtDate(part[part.length - 1].date) + ' — media ' +
       avg(part, 'sys') + '/' + avg(part, 'dia') + ' mmHg' + (withBpm.length ? ', polso ' + avg(withBpm, 'bpm') : '') + '\n\n';
     return head + csvLines(part).join('\n');
@@ -605,9 +713,13 @@
   $('btn-csv').addEventListener('click', function () {
     var list = load();
     if (!list.length) { toast('Nessuna misura da esportare.'); return; }
-    var blob = new Blob(['﻿' + csvLines(list).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var cell = function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; };
+    var head = patLines().map(function (x) { var i = x.indexOf(': '); return x.slice(0, i) + ';' + cell(x.slice(i + 2)); });
+    if (head.length) head.push('');
+    var blob = new Blob(['﻿' + head.concat(csvLines(list)).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var d = new Date();
-    var name = 'pressione_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.csv';
+    var who = patName(loadPat()).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    var name = 'pressione_' + (who ? who + '_' : '') + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.csv';
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url; a.download = name;
@@ -671,6 +783,7 @@
   /* ================= Avvio ================= */
   setNow();
   updateFooter();
+  renderPatBtn();
   drawChart();
 })();
 </script>
