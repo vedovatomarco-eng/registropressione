@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1e293b">
+<title>Pressione arteriosa</title>
+<!--
+  Monitoraggio pressione arteriosa - versione autonoma (nessuna libreria esterna, funziona offline).
+  Dati salvati nel browser del telefono (localStorage, chiave bp_monitor_records_v1).
+-->
+<style>
+  *{box-sizing:border-box}
+  /* Autofit: tutte le misure scalano con la larghezza dello schermo */
+  html{font-size:clamp(14px,4.1vw,18px);-webkit-text-size-adjust:100%}
+  html,body{margin:0;padding:0;overflow-x:hidden;background:#f1f5f9}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       color:#0f172a;-webkit-tap-highlight-color:transparent;padding:.6rem}
+  .hidden{display:none !important}
+  main{width:100%;max-width:30rem;margin:0 auto;background:#fff;border:1px solid #e2e8f0;
+       border-radius:1rem;padding:.9rem;display:flex;flex-direction:column;gap:.9rem;
+       box-shadow:0 2px 6px rgba(15,23,42,.06)}
+  button,input{font:inherit;margin:0}
+  button{cursor:pointer;touch-action:manipulation}
+
+  /* Data e ora */
+  .when{background:#f8fafc;border:1px solid #e2e8f0;border-radius:.8rem;padding:.6rem}
+  .when-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.45rem}
+  .cap{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
+  .now-btn{font-size:.78rem;font-weight:800;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;
+           border-radius:.5rem;padding:.3rem .6rem}
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+  .grid2>*,.grid3>*{min-width:0}
+  input{width:100%;min-width:0;background:#fff;border:2px solid #cbd5e1;border-radius:.7rem;
+        color:#0f172a;outline:none}
+  input[type=date],input[type=time]{padding:.5rem .4rem;font-size:1rem;font-weight:700;min-height:2.8rem}
+  input:focus{border-color:#1e293b}
+  .when.edited{border-color:#f59e0b;background:#fffbeb}
+
+  /* Campi misura */
+  .field label{display:block;font-size:.8rem;font-weight:800;margin-bottom:.25rem;white-space:nowrap;
+               overflow:hidden;text-overflow:ellipsis}
+  .field label small{font-weight:600;color:#64748b}
+  .field input{padding:.55rem .2rem;font-size:1.75rem;font-weight:800;text-align:center}
+  input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield}
+  input::placeholder{color:#cbd5e1;font-weight:600}
+  #in-sys:focus{border-color:#dc2626} #in-dia:focus{border-color:#2563eb} #in-bpm:focus{border-color:#059669}
+  .c-sys{color:#b91c1c}.c-dia{color:#1d4ed8}.c-bpm{color:#047857}
+  input.err{border-color:#dc2626 !important;background:#fef2f2}
+
+  .btn{display:flex;align-items:center;justify-content:center;gap:.45rem;width:100%;border-radius:.8rem;
+       border:2px solid transparent;font-weight:800;padding:.85rem .5rem;font-size:1rem}
+  .btn svg{width:1.25rem;height:1.25rem;flex-shrink:0}
+  .btn-save{background:#059669;color:#fff;font-size:1.1rem;text-transform:uppercase;letter-spacing:.03em;padding:1rem .5rem}
+  .btn-save:active{background:#065f46}
+  .btn-wa{background:#fff;color:#047857;border-color:#059669}
+  .btn-wa:active{background:#d1fae5}
+  .btn-mail{background:#fff;color:#1d4ed8;border-color:#2563eb}
+  .btn-mail:active{background:#dbeafe}
+
+  .msg{border:2px solid;border-radius:.8rem;padding:.6rem .75rem;font-size:.88rem;font-weight:700}
+  .msg-err{background:#fef2f2;border-color:#ef4444;color:#7f1d1d}
+  .msg-ok{background:#ecfdf5;border-color:#059669;color:#064e3b;text-align:center}
+  .msg-warn{background:#fffbeb;border-color:#f59e0b;color:#78350f;font-weight:600}
+
+  /* Grafico */
+  .chart-card{border:2px solid #e2e8f0;border-radius:.8rem;padding:.6rem}
+  .chart-top{display:flex;justify-content:space-between;align-items:center;gap:.4rem}
+  .chart-top h2{margin:0;font-size:.95rem;font-weight:800}
+  .latest-btn{font-size:.75rem;font-weight:800;color:#fff;background:#1e293b;border:0;border-radius:.5rem;padding:.3rem .55rem}
+  .legend{display:flex;flex-wrap:wrap;gap:.2rem .8rem;margin:.35rem 0 .2rem;font-size:.74rem;font-weight:700;color:#334155}
+  .legend i{display:inline-block;width:.9rem;height:.22rem;border-radius:2px;vertical-align:middle;margin-right:.3rem}
+  #chart-wrap{position:relative;width:100%}
+  #chart{display:block;width:100%;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+  .hint{margin:.2rem 0 0;font-size:.75rem;font-weight:600;color:#64748b;text-align:center}
+  #info{margin-top:.4rem;background:#f8fafc;border-radius:.5rem;padding:.4rem .5rem;font-size:.9rem;font-weight:700;
+        display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.3rem .6rem;text-align:center}
+  .link{background:none;border:0;padding:.15rem .3rem;font-size:.8rem;font-weight:800;text-decoration:underline}
+  .link-red{color:#b91c1c}.link-blue{color:#1d4ed8}.link-gray{color:#475569}
+  .empty{text-align:center;padding:2rem .5rem;font-size:.9rem;font-weight:600;color:#94a3b8}
+
+  .send-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:.8rem;padding:.6rem;display:flex;flex-direction:column;gap:.5rem}
+  .small-links{display:flex;flex-wrap:wrap;justify-content:center;gap:.2rem .5rem}
+  .dest{display:flex;flex-direction:column;gap:.45rem}
+  .dest label{font-size:.8rem;font-weight:800}
+  .dest input{padding:.55rem;font-size:1rem;font-weight:600}
+
+  footer{font-size:.75rem;font-weight:600;color:#64748b;text-align:center}
+  #toast{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:50;max-width:92vw;background:#0f172a;
+         color:#fff;font-size:.88rem;font-weight:700;padding:.65rem .9rem;border-radius:.7rem;text-align:center;
+         box-shadow:0 4px 12px rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+<main>
+
+  <div id="storage-warning" class="msg msg-warn hidden">
+    Questo browser non salva i dati in modo permanente: le misure andranno perse alla chiusura.
+  </div>
+
+  <!-- Data e ora -->
+  <div id="when" class="when">
+    <div class="when-head">
+      <span id="when-cap" class="cap">Data e ora (adesso)</span>
+      <button type="button" id="btn-now" class="now-btn">↻ Adesso</button>
+    </div>
+    <div class="grid2">
+      <input type="date" id="in-date" aria-label="Data">
+      <input type="time" id="in-time" aria-label="Ora">
+    </div>
+  </div>
+
+  <!-- Misure -->
+  <form id="form" novalidate style="display:flex;flex-direction:column;gap:.8rem">
+    <div class="grid3">
+      <div class="field">
+        <label for="in-sys" class="c-sys">Max <small>mmHg</small></label>
+        <input type="number" id="in-sys" inputmode="numeric" placeholder="120" min="40" max="300">
+      </div>
+      <div class="field">
+        <label for="in-dia" class="c-dia">Min <small>mmHg</small></label>
+        <input type="number" id="in-dia" inputmode="numeric" placeholder="80" min="30" max="200">
+      </div>
+      <div class="field">
+        <label for="in-bpm" class="c-bpm">Polso <small>bpm</small></label>
+        <input type="number" id="in-bpm" inputmode="numeric" placeholder="70" min="30" max="250">
+      </div>
+    </div>
+    <div id="error" class="msg msg-err hidden" role="alert"></div>
+    <button type="submit" class="btn btn-save">
+      <svg fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
+      Salva misure
+    </button>
+  </form>
+  <div id="saved" class="msg msg-ok hidden" role="status"></div>
+
+  <!-- Grafico -->
+  <div class="chart-card">
+    <div class="chart-top">
+      <h2>Andamento</h2>
+      <button type="button" id="btn-latest" class="latest-btn hidden">Ultime ▶▶</button>
+    </div>
+    <div class="legend">
+      <span><i style="background:#dc2626"></i>Max</span>
+      <span><i style="background:#2563eb"></i>Min</span>
+      <span><i style="background:#059669"></i>Polso</span>
+    </div>
+    <div id="chart-wrap"><canvas id="chart" aria-label="Grafico delle misure"></canvas></div>
+    <p id="pan-hint" class="hint hidden">◀ Trascina il grafico verso destra per vedere le misure precedenti</p>
+    <div id="info" class="hidden"></div>
+    <div id="chart-empty" class="empty hidden">Nessuna misura salvata.</div>
+  </div>
+
+  <!-- Invio / CSV -->
+  <div class="send-box">
+    <span class="cap">Invia le misure al medico</span>
+    <div class="grid2">
+      <button type="button" id="btn-wa" class="btn btn-wa">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18.2a8.2 8.2 0 01-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1112 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 000-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.7 11.8 11.8 0 004.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 001.8-1.2 2.2 2.2 0 00.1-1.2c0-.1-.2-.2-.5-.3z"/></svg>
+        WhatsApp
+      </button>
+      <button type="button" id="btn-mail" class="btn btn-mail">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6.75A1.75 1.75 0 014.75 5h14.5A1.75 1.75 0 0121 6.75v10.5A1.75 1.75 0 0119.25 19H4.75A1.75 1.75 0 013 17.25V6.75zM3.5 6.5l8.5 6 8.5-6"/></svg>
+        Email
+      </button>
+    </div>
+    <div class="small-links">
+      <button type="button" id="btn-csv" class="link link-blue">Scarica CSV</button>
+      <button type="button" id="btn-import" class="link link-gray">Ripristina da CSV</button>
+      <button type="button" id="btn-dest" class="link link-gray">Imposta destinatari</button>
+    </div>
+    <input type="file" id="file-import" accept=".csv,text/csv,text/plain" class="hidden">
+
+    <div id="dest-panel" class="dest hidden">
+      <label for="dest-wa">Numero WhatsApp del medico (con prefisso, es. 39 333 1234567)</label>
+      <input type="tel" id="dest-wa" inputmode="tel" placeholder="lascia vuoto per scegliere ogni volta">
+      <label for="dest-mail">Email del medico</label>
+      <input type="email" id="dest-mail" inputmode="email" placeholder="lascia vuoto per scegliere ogni volta">
+      <button type="button" id="btn-dest-save" class="btn btn-mail" style="padding:.6rem">Salva destinatari</button>
+    </div>
+  </div>
+
+  <footer id="footer">0 misure salvate</footer>
+</main>
+
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'bp_monitor_records_v1';     // stessa chiave delle versioni precedenti
+  var KEY_DEST = 'bp_monitor_dest_v1';
+  var MAX_ROWS_MSG = 60;                  // righe massime nei messaggi WhatsApp/email
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  var inDate = $('in-date'), inTime = $('in-time');
+  var inSys = $('in-sys'), inDia = $('in-dia'), inBpm = $('in-bpm');
+  var errBox = $('error'), savedBox = $('saved'), whenBox = $('when'), whenCap = $('when-cap');
+  var canvas = $('chart'), wrap = $('chart-wrap'), info = $('info');
+  var toastEl = $('toast'), toastT = null;
+
+  function toast(msg) {
+    clearTimeout(toastT);
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    toastT = setTimeout(function () { toastEl.classList.add('hidden'); }, 3000);
+  }
+
+  /* ================= Archivio ================= */
+  var memStore = {};
+  var useLS = (function () {
+    try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return true; }
+    catch (e) { return false; }
+  })();
+  if (!useLS) $('storage-warning').classList.remove('hidden');
+  // Chiede al browser di non svuotare l'archivio quando manca spazio (se supportato)
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+
+  function getItem(k) { try { return useLS ? localStorage.getItem(k) : (memStore[k] || null); } catch (e) { return null; } }
+  function setItem(k, v) {
+    try { if (useLS) localStorage.setItem(k, v); else memStore[k] = v; return true; }
+    catch (e) { toast('Impossibile salvare nella memoria del telefono.'); return false; }
+  }
+
+  function tsOf(date, time) {
+    var d = String(date).split('-').map(Number), t = String(time).split(':').map(Number);
+    var ts = new Date(d[0], (d[1] || 1) - 1, d[2] || 1, t[0] || 0, t[1] || 0).getTime();
+    return isFinite(ts) ? ts : 0;
+  }
+  function hasBpm(r) { return typeof r.bpm === 'number' && isFinite(r.bpm); }
+
+  function load() {
+    var arr;
+    try { arr = JSON.parse(getItem(KEY) || '[]'); } catch (e) { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    var out = [];
+    arr.forEach(function (r) {
+      if (!r || !r.date || !r.time) return;
+      var sys = Number(r.sys), dia = Number(r.dia);
+      if (!isFinite(sys) || !isFinite(dia)) return;
+      var bpm = (r.bpm === null || r.bpm === undefined || r.bpm === '') ? null : Number(r.bpm);
+      var time = String(r.time).slice(0, 5);
+      out.push({ id: String(r.id || (Date.now() + '_' + Math.random().toString(36).slice(2, 7))),
+                 date: String(r.date), time: time, timestamp: tsOf(r.date, time),
+                 sys: sys, dia: dia, bpm: isFinite(bpm) ? bpm : null });
+    });
+    out.sort(function (a, b) { return a.timestamp - b.timestamp; });
+    return out;
+  }
+  function save(list) { return setItem(KEY, JSON.stringify(list)); }
+
+  var records = load();
+
+  function fmtDate(iso) { var p = String(iso).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
+
+  function updateFooter() {
+    var n = records.length;
+    $('footer').textContent = n === 0 ? 'Nessuna misura salvata su questo telefono'
+      : (n === 1 ? '1 misura salvata' : n + ' misure salvate') + ' · dal ' + fmtDate(records[0].date);
+  }
+
+  /* ================= Data e ora ================= */
+  var userEditedWhen = false;
+  function setNow() {
+    var d = new Date();
+    inDate.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    inTime.value = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    userEditedWhen = false;
+    whenBox.classList.remove('edited');
+    whenCap.textContent = 'Data e ora (adesso)';
+  }
+  function markEdited() {
+    userEditedWhen = true;
+    whenBox.classList.add('edited');
+    whenCap.textContent = 'Data e ora modificate';
+  }
+  inDate.addEventListener('input', markEdited);
+  inTime.addEventListener('input', markEdited);
+  $('btn-now').addEventListener('click', setNow);
+  // L'orologio resta aggiornato (anche se l'app resta aperta da ore), salvo modifica manuale
+  setInterval(function () { if (!userEditedWhen) setNow(); }, 20000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      if (!userEditedWhen) setNow();
+      records = load(); updateFooter(); drawChart();
+    }
+  });
+
+  /* ================= Salvataggio ================= */
+  function showErr(msg, field) {
+    errBox.textContent = msg;
+    errBox.classList.remove('hidden');
+    savedBox.classList.add('hidden');
+    [inSys, inDia, inBpm].forEach(function (el) { el.classList.remove('err'); });
+    if (field) { field.classList.add('err'); field.focus(); }
+  }
+  function readInt(el) {
+    var raw = el.value.trim().replace(',', '.');
+    if (raw === '') return '';
+    var n = Number(raw);
+    return Number.isInteger(n) ? n : NaN;
+  }
+  [inSys, inDia, inBpm].forEach(function (el) {
+    el.addEventListener('input', function () { el.classList.remove('err'); savedBox.classList.add('hidden'); });
+  });
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    errBox.classList.add('hidden');
+    var date = inDate.value, time = String(inTime.value).slice(0, 5);
+    if (!date || !time) { showErr("Inserisci data e ora."); return; }
+    if (tsOf(date, time) > Date.now() + 5 * 60000) { showErr('Data e ora sono nel futuro: controlla o premi "Adesso".'); return; }
+
+    var sys = readInt(inSys), dia = readInt(inDia), bpm = readInt(inBpm);
+    if (sys === '') { showErr('Inserisci la pressione Max.', inSys); return; }
+    if (!(sys >= 40 && sys <= 300)) { showErr('Max: numero intero tra 40 e 300.', inSys); return; }
+    if (dia === '') { showErr('Inserisci la pressione Min.', inDia); return; }
+    if (!(dia >= 30 && dia <= 200)) { showErr('Min: numero intero tra 30 e 200.', inDia); return; }
+    if (dia >= sys) { showErr('La Min deve essere più bassa della Max: controlla di non averle invertite.', inDia); return; }
+    if (bpm === '') bpm = null;
+    else if (!(bpm >= 30 && bpm <= 250)) { showErr('Polso: numero intero tra 30 e 250 (oppure lascia vuoto).', inBpm); return; }
+
+    // Rilegge l'archivio prima di aggiungere (evita di perdere misure salvate da un'altra scheda)
+    var list = load();
+    var rec = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 7), date: date, time: time,
+                timestamp: tsOf(date, time), sys: sys, dia: dia, bpm: bpm };
+    list.push(rec);
+    list.sort(function (a, b) { return a.timestamp - b.timestamp; });
+    if (!save(list)) return;
+    records = list;
+
+    inSys.value = inDia.value = inBpm.value = '';
+    [inSys, inDia, inBpm].forEach(function (el) { el.blur(); });
+    setNow();
+    savedBox.textContent = '✓ Salvato: ' + fmtDate(date) + ' ' + time + ' — ' + sys + '/' + dia + ' mmHg' + (bpm !== null ? ' · ' + bpm + ' bpm' : '');
+    savedBox.classList.remove('hidden');
+    updateFooter();
+    selectedId = rec.id;
+    panToRecord(rec.id);
+  });
+
+  /* ================= Grafico (canvas, trascinabile) ================= */
+  var ctx = canvas.getContext('2d');
+  var pan = 0;              // spostamento in px: 0 = misure piu' recenti a destra
+  var selectedId = null;
+  var geom = null;          // geometria dell'ultimo disegno (per tocchi e trascinamento)
+  var MIN_SPACING = 50;     // distanza minima tra due misure (px)
+
+  function panToRecord(id) {
+    // Porta in vista una misura (es. appena inserita con data passata)
+    pan = 0;
+    drawChart();
+    if (!geom || geom.fitAll) return;
+    var i = indexOfId(id);
+    if (i < 0) return;
+    var x = geom.xOf(i);
+    if (x < geom.L) { pan = Math.min(geom.maxPan, geom.L + geom.plotW / 2 - x); drawChart(); }
+  }
+  function indexOfId(id) { for (var i = 0; i < records.length; i++) if (records[i].id === id) return i; return -1; }
+
+  function drawChart() {
+    var n = records.length;
+    $('chart-empty').classList.toggle('hidden', n > 0);
+    wrap.classList.toggle('hidden', n === 0);
+    if (n === 0) {
+      info.classList.add('hidden'); $('pan-hint').classList.add('hidden'); $('btn-latest').classList.add('hidden');
+      geom = null; return;
+    }
+
+    var dpr = window.devicePixelRatio || 1;
+    var W = wrap.clientWidth || 300;
+    var H = Math.round(Math.max(190, Math.min(300, W * 0.62)));
+    canvas.style.height = H + 'px';
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    var fs = Math.max(10, Math.min(12, W / 30));
+    var L = Math.round(fs * 2.8), R = Math.round(fs * 1.8), T = 10, B = Math.round(fs * 3);
+    var plotW = W - L - R, plotH = H - T - B;
+
+    var fitAll = n === 1 || (n - 1) * MIN_SPACING <= plotW;
+    var spacing = fitAll ? (n > 1 ? plotW / (n - 1) : 0) : MIN_SPACING;
+    var maxPan = fitAll ? 0 : (n - 1) * spacing - plotW;
+    pan = Math.max(0, Math.min(maxPan, pan));
+    function xOf(i) {
+      if (fitAll) return n === 1 ? L + plotW / 2 : L + i * spacing;
+      return L + plotW - (n - 1 - i) * spacing + pan;
+    }
+
+    // Scala verticale su tutte le misure (non cambia mentre si trascina)
+    var vmin = Infinity, vmax = -Infinity;
+    records.forEach(function (r) {
+      vmin = Math.min(vmin, r.dia, hasBpm(r) ? r.bpm : Infinity);
+      vmax = Math.max(vmax, r.sys);
+    });
+    var ymin = Math.max(0, Math.floor((vmin - 5) / 10) * 10), ymax = Math.ceil((vmax + 5) / 10) * 10;
+    if (ymax - ymin < 60) ymax = ymin + 60;
+    var step = (ymax - ymin) <= 100 ? 10 : 20;
+    function yOf(v) { return T + (ymax - v) * plotH / (ymax - ymin); }
+
+    // Griglia e scala
+    ctx.font = '600 ' + fs + 'px -apple-system,Segoe UI,Roboto,Arial,sans-serif';
+    ctx.textBaseline = 'middle';
+    for (var v = Math.ceil(ymin / step) * step; v <= ymax; v += step) {
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(L, Math.round(yOf(v)) + .5); ctx.lineTo(L + plotW, Math.round(yOf(v)) + .5); ctx.stroke();
+      ctx.fillStyle = '#475569'; ctx.textAlign = 'right';
+      ctx.fillText(String(v), L - 5, yOf(v));
+    }
+
+    // Misure visibili (con una di margine per le linee che entrano dai bordi)
+    var i0 = 0, i1 = n - 1;
+    if (!fitAll) {
+      i0 = Math.max(0, Math.floor((n - 1) - (plotW + pan) / spacing) - 1);
+      i1 = Math.min(n - 1, Math.ceil((n - 1) - (pan / spacing)) + 1);
+    }
+
+    // Area dati ritagliata (le etichette della scala restano ferme)
+    ctx.save();
+    ctx.beginPath(); ctx.rect(L - 6, 0, plotW + R + 6, H); ctx.clip();
+
+    var sel = indexOfId(selectedId);
+    if (sel < 0) sel = n - 1;
+    if (sel >= i0 && sel <= i1) {
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(xOf(sel), T); ctx.lineTo(xOf(sel), T + plotH); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Etichette asse X: data e ora sotto ogni misura (una sì e una no se troppo fitte)
+    var every = spacing && spacing < 42 ? Math.ceil(42 / spacing) : 1;
+    ctx.fillStyle = '#475569'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    for (var i = i0; i <= i1; i++) {
+      if ((n - 1 - i) % every !== 0) continue;
+      var x = xOf(i);
+      if (x < L - 2 || x > L + plotW + 2) continue;
+      var dd = records[i].date.split('-');
+      ctx.font = '700 ' + (fs - 0.5) + 'px -apple-system,Segoe UI,Roboto,Arial,sans-serif';
+      var half = ctx.measureText('00/00').width / 2;
+      if (x - half < L - 4 || x + half > W - 1) continue;   // niente etichette tagliate ai bordi
+      ctx.fillText(dd[2] + '/' + dd[1], x, T + plotH + fs + 4);
+      ctx.font = '500 ' + (fs - 1) + 'px -apple-system,Segoe UI,Roboto,Arial,sans-serif';
+      ctx.fillText(records[i].time, x, T + plotH + 2 * fs + 6);
+    }
+
+    function series(get, color, dashed, width) {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.setLineDash(dashed ? [5, 4] : []);
+      ctx.beginPath();
+      var started = false;
+      for (var i = i0; i <= i1; i++) {
+        var val = get(records[i]);
+        if (val === null) continue;
+        if (!started) { ctx.moveTo(xOf(i), yOf(val)); started = true; } else ctx.lineTo(xOf(i), yOf(val));
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      for (i = i0; i <= i1; i++) {
+        val = get(records[i]);
+        if (val === null) continue;
+        var r = i === sel ? 5 : 3.5;
+        ctx.beginPath(); ctx.arc(xOf(i), yOf(val), r, 0, Math.PI * 2); ctx.fill();
+        if (i === sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.strokeStyle = color; }
+      }
+    }
+    // Per le pulsazioni senza valore la linea collega le misure vicine
+    series(function (r) { return hasBpm(r) ? r.bpm : null; }, '#059669', true, 2);
+    series(function (r) { return r.dia; }, '#2563eb', false, 2.5);
+    series(function (r) { return r.sys; }, '#dc2626', false, 2.5);
+    ctx.restore();
+
+    geom = { L: L, plotW: plotW, spacing: spacing, maxPan: maxPan, fitAll: fitAll, xOf: xOf, n: n };
+    $('pan-hint').classList.toggle('hidden', fitAll || pan >= maxPan - 1);
+    $('btn-latest').classList.toggle('hidden', pan < 2);
+    showInfo(sel);
+  }
+
+  /* Riga informativa del punto selezionato, con eliminazione a doppia conferma */
+  var confirmDel = false;
+  function showInfo(i) {
+    var r = records[i];
+    if (!r) { info.classList.add('hidden'); return; }
+    info.classList.remove('hidden');
+    info.innerHTML = '';
+    var span = document.createElement('span');
+    span.textContent = fmtDate(r.date) + ' ' + r.time + ' — ' + r.sys + '/' + r.dia + ' mmHg' + (hasBpm(r) ? ' · ' + r.bpm + ' bpm' : '');
+    info.appendChild(span);
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'link link-red';
+    b.textContent = confirmDel ? 'Confermi? Sì, elimina' : 'Elimina';
+    b.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (!confirmDel) { confirmDel = true; showInfo(i); return; }
+      confirmDel = false;
+      var list = load().filter(function (x) { return x.id !== r.id; });
+      if (!save(list)) return;
+      records = list; selectedId = null;
+      updateFooter(); drawChart();
+      toast('Misura eliminata');
+    });
+    info.appendChild(b);
+    if (confirmDel) {
+      var no = document.createElement('button');
+      no.type = 'button'; no.className = 'link link-gray'; no.textContent = 'No';
+      no.addEventListener('click', function () { confirmDel = false; showInfo(i); });
+      info.appendChild(no);
+    }
+  }
+
+  // Trascinamento (orizzontale) e tocco per selezionare un punto
+  var drag = null;
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!geom) return;
+    drag = { x: e.clientX, pan: pan, moved: false, id: e.pointerId };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    drag.moved = true;
+    canvas.style.cursor = 'grabbing';
+    if (geom.fitAll) return;
+    pan = Math.max(0, Math.min(geom.maxPan, drag.pan + dx));   // verso destra = misure precedenti
+    drawChart();
+  });
+  function endDrag(e) {
+    if (!drag) return;
+    var d = drag; drag = null;
+    canvas.style.cursor = 'grab';
+    if (d.moved || !geom) return;
+    // Tocco: seleziona la misura piu' vicina
+    var rect = canvas.getBoundingClientRect();
+    var x = e.clientX - rect.left, best = -1, bestD = Infinity;
+    for (var i = 0; i < geom.n; i++) {
+      var dist = Math.abs(geom.xOf(i) - x);
+      if (dist < bestD) { bestD = dist; best = i; }
+    }
+    if (best >= 0 && bestD < Math.max(30, geom.spacing / 2 + 2)) {
+      selectedId = records[best].id; confirmDel = false; drawChart();
+    }
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', function () { drag = null; canvas.style.cursor = 'grab'; });
+
+  $('btn-latest').addEventListener('click', function () { pan = 0; selectedId = null; confirmDel = false; drawChart(); });
+
+  // Autofit: ridisegna quando cambia la larghezza (rotazione, iframe ridimensionato...)
+  var lastW = 0;
+  function onResize() { var w = wrap.clientWidth; if (w && w !== lastW) { lastW = w; drawChart(); } }
+  if (window.ResizeObserver) new ResizeObserver(onResize).observe(document.body);
+  window.addEventListener('resize', onResize);
+
+  /* ================= Invio e CSV ================= */
+  function loadDest() { try { return JSON.parse(getItem(KEY_DEST) || '{}') || {}; } catch (e) { return {}; } }
+
+  function csvLines(list) {
+    var lines = ['Data;Ora;Max_mmHg;Min_mmHg;Polso_bpm'];
+    list.forEach(function (r) {
+      lines.push(fmtDate(r.date) + ';' + r.time + ';' + r.sys + ';' + r.dia + ';' + (hasBpm(r) ? r.bpm : ''));
+    });
+    return lines;
+  }
+
+  function messageText() {
+    var list = load();
+    var part = list.slice(-MAX_ROWS_MSG);
+    var avg = function (arr, k) { return Math.round(arr.reduce(function (a, r) { return a + r[k]; }, 0) / arr.length); };
+    var withBpm = part.filter(hasBpm);
+    var head = 'Misure della pressione arteriosa' +
+      (list.length > part.length ? ' (ultime ' + part.length + ' di ' + list.length + ')' : '') + '\n' +
+      'Dal ' + fmtDate(part[0].date) + ' al ' + fmtDate(part[part.length - 1].date) + ' — media ' +
+      avg(part, 'sys') + '/' + avg(part, 'dia') + ' mmHg' + (withBpm.length ? ', polso ' + avg(withBpm, 'bpm') : '') + '\n\n';
+    return head + csvLines(part).join('\n');
+  }
+
+  function openExternal(url) {
+    // Funziona anche dentro l'iframe di Google Sites: apre l'app (WhatsApp / posta) in una nuova scheda
+    var a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  }
+
+  $('btn-wa').addEventListener('click', function () {
+    if (!load().length) { toast('Nessuna misura da inviare.'); return; }
+    var num = String(loadDest().wa || '').replace(/\D/g, '');
+    openExternal('https://wa.me/' + num + '?text=' + encodeURIComponent(messageText()));
+  });
+
+  $('btn-mail').addEventListener('click', function () {
+    if (!load().length) { toast('Nessuna misura da inviare.'); return; }
+    var to = String(loadDest().mail || '').trim();
+    openExternal('mailto:' + encodeURIComponent(to).replace(/%40/g, '@') +
+      '?subject=' + encodeURIComponent('Misure pressione arteriosa') +
+      '&body=' + encodeURIComponent(messageText()));
+  });
+
+  $('btn-csv').addEventListener('click', function () {
+    var list = load();
+    if (!list.length) { toast('Nessuna misura da esportare.'); return; }
+    var blob = new Blob(['﻿' + csvLines(list).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var d = new Date();
+    var name = 'pressione_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.csv';
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    toast('File ' + name + ' scaricato');
+  });
+
+  // Ripristino da un CSV scaricato in precedenza (unisce, senza doppioni)
+  $('btn-import').addEventListener('click', function () { $('file-import').click(); });
+  $('file-import').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    this.value = '';
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || '').replace(/^﻿/, '');
+      var list = load(), added = 0;
+      var seen = {};
+      list.forEach(function (r) { seen[r.date + r.time + r.sys + r.dia] = 1; });
+      text.split(/\r?\n/).forEach(function (line) {
+        var c = line.split(';').map(function (s) { return s.replace(/"/g, '').trim(); });
+        var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(c[0] || '');
+        if (!m || !/^\d{1,2}:\d{2}/.test(c[1] || '')) return;
+        var sys = Number(c[2]), dia = Number(c[3]), bpm = c[4] ? Number(c[4]) : null;
+        if (!isFinite(sys) || !isFinite(dia)) return;
+        var date = m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
+        var tp = c[1].split(':'), time = pad(tp[0]) + ':' + tp[1].slice(0, 2);
+        var k = date + time + sys + dia;
+        if (seen[k]) return;
+        seen[k] = 1; added++;
+        list.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2, 7), date: date, time: time,
+                    timestamp: tsOf(date, time), sys: sys, dia: dia, bpm: (bpm !== null && isFinite(bpm)) ? bpm : null });
+      });
+      list.sort(function (a, b) { return a.timestamp - b.timestamp; });
+      if (added && !save(list)) return;
+      records = list; pan = 0; selectedId = null;
+      updateFooter(); drawChart();
+      toast(added ? 'Ripristinate ' + added + ' misure' : 'Nessuna misura nuova nel file');
+    };
+    reader.readAsText(file);
+  });
+
+  // Destinatari preimpostati
+  $('btn-dest').addEventListener('click', function () {
+    var p = $('dest-panel'), d = loadDest();
+    $('dest-wa').value = d.wa || ''; $('dest-mail').value = d.mail || '';
+    p.classList.toggle('hidden');
+  });
+  $('btn-dest-save').addEventListener('click', function () {
+    var wa = $('dest-wa').value.replace(/\D/g, ''), mail = $('dest-mail').value.trim();
+    if (wa && wa.length < 8) { toast('Numero WhatsApp troppo corto (serve anche il prefisso 39).'); return; }
+    if (wa && wa.length === 10 && wa.charAt(0) === '3') wa = '39' + wa;   // cellulare italiano senza prefisso
+    if (mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { toast('Indirizzo email non valido.'); return; }
+    if (setItem(KEY_DEST, JSON.stringify({ wa: wa, mail: mail }))) {
+      $('dest-panel').classList.add('hidden');
+      toast('Destinatari salvati');
+    }
+  });
+
+  /* ================= Avvio ================= */
+  setNow();
+  updateFooter();
+  drawChart();
+})();
+</script>
+</body>
+</html>
